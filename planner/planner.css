@@ -194,3 +194,12 @@ main{padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(110px + env(saf
 .nums div{padding:11px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Clientes */
+.pros{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.pro{background:var(--card);border-radius:22px;padding:16px 18px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:9px;font-size:15px;overflow-wrap:anywhere}
+.pro .tx{text-align:left}.pro .tx small{display:block}.pro .chips{margin-top:auto;padding-top:4px}
+.est{display:flex;flex-wrap:wrap;gap:6px}.est span{background:var(--p2);border-radius:99px;padding:3px 11px;font-size:13px;font-weight:500}.est .tarde{background:var(--a);color:#fff}
+.filtro{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}.filtro input,.filtro select{border:0;border-radius:99px;background:#fff;min-height:48px;padding:0 18px;font-size:16px;width:100%}
+.nm{background:rgb(255 255 255/.7);border-radius:18px;padding:14px;text-align:left}
+@media(max-width:700px){.nm{padding:11px}.filtro{grid-template-columns:minmax(0,1fr)}}

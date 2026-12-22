@@ -26,7 +26,7 @@ let toastT;
 window.toast=(m,undo)=>{const t=$('#toast');t.textContent=m;if(undo){const b=document.createElement('button');b.textContent='Deshacer';b.onclick=()=>{undo();t.classList.remove('on')};t.append(b)}t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),undo?6000:3500)};
 
 // ---------- estado de pantalla (no se guarda en la base) ----------
-let ui={v:'hoy',sem:lunes(iso()),mes:iso().slice(0,7),dd:iso(),area:'salud',rec:null,kid:'',libro:null,nota:null,vela:{left:1500,end:0}};
+let ui={v:'hoy',sem:lunes(iso()),q:'',cq:'Thalía',cf:'toca',mes:iso().slice(0,7),dd:iso(),area:'salud',rec:null,kid:'',libro:null,nota:null,vela:{left:1500,end:0}};
 const drafts={};
 
 // ---------- piezas ----------
@@ -61,6 +61,29 @@ const actos=d=>{const ks=ninas();return A('act').filter(a=>+a.wd===wd(d)&&ks.som
 const kn=id=>ninas().findIndex(k=>k.id===id);
 const cumple=p=>{if(!p.bd)return null;const y=+iso().slice(0,4);let f=y+p.bd.slice(4);if(f<iso())f=y+1+p.bd.slice(4);return{f,n:gap(iso(),f)}};
 const proy=()=>A('proj');
+// ---------- clientes: la hoja manda; lo que cambias aquí se guarda encima, en tu planner ----------
+let crm={cargando:false,error:'',t:0};
+const pros=()=>{const de=new Set(),r=(G('crm')?.r||[]).map(p=>{const o=G(p.id)||{};de.add(p.id);const x={...p,...o,id:p.id,hoja:p};
+  if(o.sf!==undefined&&o.sf!==p.ft)x.nx=p.nx; // cambiaron la fecha o la etapa en la hoja: gana la hoja
+  if(o.se!==undefined&&o.se!==p.e)x.e=p.e;return x});
+ return[...r,...A('pro').filter(o=>!de.has(o.id)&&o.emp&&!o.sf&&o.sf!=='').map(o=>({...o,propio:1}))]};
+const vivo=p=>!/^Cerrado/.test(p.e),toca=p=>vivo(p)&&(!p.nx||p.nx<=iso());
+const peso=p=>ETAPAS.indexOf(p.e)*3+(p.alta||0)*4+(p.nota&&/2027/.test(p.nota)?3:0);
+const rank=(a,b)=>peso(b)-peso(a)||(a.nx||'9').localeCompare(b.nx||'9')||a.emp.localeCompare(b.emp);
+const cuando=p=>!vivo(p)?p.e:!p.nx?'Sin fecha de seguimiento':p.nx<iso()?'Atrasado '+plural(gap(p.nx,iso()),'día','días'):p.nx===iso()?'Toca hoy':'Toca el '+corta(p.nx);
+const setPro=(p,o)=>Store.put(p.id,{k:'pro',...(p.hoja?{sf:p.hoja.ft,se:p.hoja.e,nx:p.nx,e:p.e}:{}),...o});
+const ficha=p=>`<article class="pro"><button class="tx" data-a="edpro" data-id="${p.id}"><h3>${h(p.emp)}</h3><small>${h([p.con,p.pue].filter(Boolean).join(' · '))}</small></button><p class="est"><span class="${toca(p)?'tarde':''}">${cuando(p)}</span><span>${h(p.e)}</span>${p.n?`<span>${pesos(p.n)}</span>`:''}<span>${h(p.quien||'Thalía')}</span></p>${p.paso?`<p><b>Sigue:</b> ${h(p.paso)}</p>`:''}${p.nota?`<p class="s">${h(p.nota)}</p>`:''}${vivo(p)?`<div class="chips"><button class="chip" data-a="msj" data-id="${p.id}">Mensaje</button><button class="chip" data-a="escribi" data-id="${p.id}">Ya le escribí</button></div>`:''}</article>`;
+const leeHoja=async forzar=>{const hoja=cfg().hoja;if(!hoja||!Store.ready||crm.cargando||(!forzar&&Date.now()-crm.t<3e5))return;
+ crm={cargando:true,error:'',t:Date.now()};if(forzar)pinta();
+ try{const m=await window.claude?.use?.('mcp');if(!m)throw{code:'sin'};
+  const r=await m.callTool('Google Sheets','get_values',{spreadsheetId:hoja,range:'Prospectos!A1:AZ600'});
+  let d=r?.payload;if(typeof d==='string')d=JSON.parse(d);if(!d?.values){const t=(r?.content||r?.result?.content||[]).find(z=>z.type==='text')?.text;d=t?JSON.parse(t):d}
+  if(!d?.values?.length)throw{code:'vacia'};
+  const l=Clientes.lee(d.values,iso());if(!l.length)throw{code:'vacia'};
+  if(JSON.stringify(l)!==JSON.stringify(G('crm')?.r))Store.put('crm',{k:'crm',r:l,at:iso()});
+  if(forzar)toast('Hoja al día');
+ }catch(e){crm.error=e?.code==='sin'?'Abre el planner desde tu cuenta de Claude para leer la hoja.':e?.code==='vacia'?'No encontré prospectos en la pestaña "Prospectos" de tu hoja.':'No pude leer tu hoja. Revisa que Google Sheets siga conectado en Claude y toca Actualizar.'}
+ crm.cargando=false;llega()};
 const enDias=n=>n<=0?'hoy':n==1?'mañana':'en '+n+' días';
 
 // ---------- secciones ----------
@@ -69,7 +92,7 @@ hoy(){const d=iso(),x=dia(d),c=cfg(),hr=new Date().getHours(),sal=hr<12?'Buenos 
  const fotos=A('vis').filter(v=>v.ph).slice(-6),ini=d<'2027-01-01',n=ini?gap(d,'2027-01-01'):gap(d.slice(0,4)+'-01-01',d)+1;
  const ts=tareas(d),atr=A('task').filter(t=>t.d&&t.d<d&&!t.done).sort((a,b)=>a.d.localeCompare(b.d)),pen=ts.filter(t=>!t.done);
  const suave=x.energia===0&&pen.length>3&&!ui.todo,ver=suave?ts.filter(t=>t.done||pen.indexOf(t)<3):ts;
- const L=lunes(d),habs=A('hab'),com=TURNOS.map((t,i)=>[t,receta(G(`m-${d}-${i}`)?.r)]).filter(z=>z[1]);
+ const cli=pros().filter(p=>toca(p)&&(p.quien||'Thalía')==='Thalía').sort(rank).slice(0,3),L=lunes(d),habs=A('hab'),com=TURNOS.map((t,i)=>[t,receta(G(`m-${d}-${i}`)?.r)]).filter(z=>z[1]);
  const cum=A('per').map(p=>({p,c:cumple(p)})).filter(z=>z.c&&z.c.n<=30).sort((a,b)=>a.c.n-b.c.n),act=hijasOn()?actos(d):[];
  return `<div class="scene">${fotos.length>2?fotos.map(f=>`<img src="${src(f.ph)}" alt="${h(f.t||'Vision board')}">`).join(''):escena()}</div>`
  +top_(`${sal} ${h(c.nombre)}`,larga(d),`<div class="dayn"><span>${ini?'Faltan':'Día'}</span><b>${n}</b><span>${ini?'para 2027':'de '+(gap(d.slice(0,4)+'-01-01',d.slice(0,4)+'-12-31')+1)}</span></div>`)
@@ -81,6 +104,7 @@ hoy(){const d=iso(),x=dia(d),c=cfg(),hr=new Date().getHours(),sal=hr<12?'Buenos 
  +card('semana','Tu <em>día</em>',ts.length?`${ts.length-pen.length} de ${ts.length} listos`:'Sin pendientes todavía',
   ver.map(t=>row(t,t.t,h(t.h||''),!!t.done)).join('')+(suave?`<button class="chip" data-a="todo">Ver ${pen.length-3} más</button>`:'')+addf('task','¿Qué sigue?',d)
   +(atr.length?`<p class="lab">Se quedaron pendientes</p>${atr.slice(0,5).map(t=>row(t,t.t,corta(t.d),false)).join('')}<button class="chip" data-a="traer">Pasar ${atr.length>1?'las '+atr.length:'esta'} a hoy</button>`:''))
+ +(cli.length?card('clientes','A quién <em>le escribes</em> hoy','Tres conversaciones y ya moviste el negocio',cli.map(p=>`<div class="row"><button class="tx" data-a="msj" data-id="${p.id}">${h(p.emp)}<small>${h([p.con,cuando(p)].filter(Boolean).join(' · '))}</small></button><button class="chip" data-a="escribi" data-id="${p.id}">Ya le escribí</button></div>`).join('')+'<button class="b l" data-a="ir" data-v="clientes" style="margin-top:12px">Ver todos</button>','w'):'')
  +card('lista','Hábitos de <em>hoy</em>',habs.length?`${habs.filter(z=>x.hab?.[z.id]).length} de ${habs.length}`:'Una estrella por cada uno',
   (habs.map(z=>`<div class="row hab"><button class="st" data-a="habito" data-id="${z.id}" ${pr(x.hab?.[z.id])} aria-label="${h(z.t)}">${star}</button><button class="tx" data-a="editar" data-id="${z.id}">${h(z.t)}<small>${racha(z.id)}</small></button><button class="x" data-a="borrar" data-id="${z.id}" aria-label="Borrar ${h(z.t)}">×</button></div>`).join('')
   ||vacio('Elige los que sí vas a cuidar.')+`<div class="chips">${BASICOS.hab.map(t=>`<button class="chip" data-a="basico" data-k="hab" data-t="${t}">+ ${t}</button>`).join('')}</div>`),'',mas('hab'))
@@ -90,6 +114,16 @@ hoy(){const d=iso(),x=dia(d),c=cfg(),hr=new Date().getHours(),sal=hr<12?'Buenos 
  +card('comidas','Se <em>antoja</em>','El menú de hoy',com.length?com.map(([t,r])=>`<div class="row">${plato(r).replace('class="pl"','style="width:46px;height:46px"')}<div class="tx">${h(r.t)}<small>${t}</small></div></div>`).join(''):vacio('Todavía no hay menú para hoy.')+'<button class="b l" data-a="ir" data-v="comidas">Planear comidas</button>','t')
  +(act.length?card('hijas','Hoy con <em>tus hijas</em>','',act.map(a=>`<button class="ev k${kn(a.kid)%4}" data-a="editar" data-id="${a.id}">${h(a.t)}<small>${h([a.h,ninas()[kn(a.kid)].t].filter(Boolean).join(' · '))}</small></button>`).join('')):'')
  +(cum.length?card('gente','Cumpleaños <em>cerca</em>','',cum.map(({p,c})=>row(p,p.t,`${corta(c.f)}, ${enDias(c.n)}`)).join('')):'')+'</div>'},
+
+clientes(){const T=pros(),mio=T.filter(p=>ui.cq==='Todos'||(p.quien||'Thalía')===ui.cq),c=cfg(),mes=iso().slice(0,7);
+ const tq=mio.filter(toca).sort(rank),q=ui.q.trim().toLowerCase(),L=(q?T.filter(p=>[p.emp,p.con,p.nota,p.mail].join(' ').toLowerCase().includes(q)):ui.cf==='toca'?tq:mio.filter(p=>ui.cf==='todos'||p.e===ui.cf).sort(rank));
+ const gan=T.filter(p=>p.e==='Cerrado ganado'&&(p.cd||'').startsWith(mes)).reduce((s,p)=>s+(+p.n||0),0),prop=T.filter(p=>['Propuesta enviada','Negociación'].includes(p.e)),meta=+c.meta||0,ros=T.filter(p=>p.quien==='Rosalía'&&toca(p)).length;
+ const op=(v,t)=>`<option value="${h(v)}" ${ui.cf===v?'selected':''}>${h(t)}</option>`;
+ return top_('Tus <em>clientes</em>',T.length?`${plural(T.filter(vivo).length,'prospecto activo','prospectos activos')}${G('crm')?'. Hoja leída el '+corta(G('crm').at):''}`:'Aquí se cierra el siguiente taller',`<div class="chips">${c.hoja?`<button class="chip" data-a="hoja">${crm.cargando?'Leyendo…':'Actualizar'}</button>`:''}<button class="b" data-a="nuevo" data-k="pro" data-d="${h(JSON.stringify({e:'Prospecto nuevo',quien:'Thalía',nx:iso()}))}">+ Prospecto</button></div>`)
+ +(crm.error?`<p class="soft" style="margin:0 0 16px">${h(crm.error)}</p>`:'')+(!c.hoja?`<p class="soft" style="margin:0 0 16px">Pega el link de tu hoja de prospectos en <button data-a="pref" style="text-decoration:underline;min-height:32px">Preferencias</button> y se llena sola.</p>`:'')
+ +`<div class="nums" style="margin-bottom:16px"><div><b>${T.filter(toca).length}</b><small>por contactar</small></div><div><b>${pesos(prop.reduce((s,p)=>s+(+p.n||0),0))}</b><small>en propuestas</small></div><button class="nm" data-a="pref"><b>${pesos(gan)}</b><small>${meta?'cerrado de '+pesos(meta):'cerrado. Pon tu meta'}</small></button></div>${meta?bar(gan/meta):''}`
+ +`<div class="chips" style="margin-bottom:12px">${['Thalía','Rosalía','Todos'].map(z=>`<button class="chip" data-a="cq" data-n="${z}" ${pr(ui.cq===z)}>${z==='Thalía'?'Míos':z}</button>`).join('')}${ros?'<button class="chip" data-a="msjros">Lista para Rosalía</button>':''}</div><div class="filtro"><input id="cli-q" type="search" placeholder="Buscar empresa o persona" aria-label="Buscar" value="${h(ui.q)}"><select id="cli-f" aria-label="Etapa">${op('toca','Por contactar')+op('todos','Todas las etapas')+ETAPAS.map(e=>op(e,e)).join('')}</select></div>`
+ +(!q&&ui.cf==='toca'&&tq.length?`<h2 style="margin:20px 0 12px">Empieza por <em>estos</em></h2><div class="pros">${tq.slice(0,5).map(ficha).join('')}</div>${tq.length>5?`<h2 style="margin:26px 0 12px">Después, <em>los demás</em></h2><div class="pros">${tq.slice(5).map(ficha).join('')}</div>`:''}`:`<div class="pros" style="margin-top:16px">${L.map(ficha).join('')||vacio(crm.cargando&&!T.length?'Leyendo tu hoja…':'Nadie por aquí. Buen momento para abrir una conversación nueva.')}</div>`)},
 
 semana(){const sin=A('task').filter(t=>!t.d).sort((a,b)=>!!a.done-!!b.done||orden(a,b));
  return top_('Tu <em>semana</em>',`${corta(ui.sem)} al ${corta(plus(ui.sem,6))}`,nav('sem','Esta semana'))+`<div class="wk">${DIAS.map((t,i)=>{const d=plus(ui.sem,i),act=hijasOn()?actos(d):[];return `<section class="wd ${d===iso()?'now':''}"><div class="sp"><span>${t} <b>${+d.slice(8)}</b></span>${mas('task',{d},'Agregar al '+t)}</div>${tareas(d).map(z=>`<button class="ev ${z.done?'done':''}" data-a="editar" data-id="${z.id}">${h(z.t)}${z.h?`<small>${h(z.h)}</small>`:''}</button>`).join('')}${act.map(a=>`<button class="ev k${kn(a.kid)%4}" data-a="editar" data-id="${a.id}">${h(a.t)}<small>${h([a.h,ninas()[kn(a.kid)].t].filter(Boolean).join(' · '))}</small></button>`).join('')}</section>`}).join('')}</div><div class="g" style="margin-top:16px">`
@@ -163,7 +197,7 @@ diario(){const d=ui.dd,x=dia(d),q=x.q||PREGUNTAS[(gap('2026-01-01',d)%PREGUNTAS.
 
 ajustes(){const c=cfg();return top_('Hazlo <em>tuyo</em>',Store.note||'Se guarda en tu cuenta y se ve igual en tu celular y tu laptop')+'<div class="g">'
  +card('ajustes','<em>Color</em>','Todo el planner cambia al tocarlo',`<div class="orbs">${TEMAS.map(([t,hu,cr],i)=>`<button data-a="tema" data-n="${i}" ${pr(c.tema===i)}><i style="background:radial-gradient(circle at 34% 26%,#fff,oklch(.75 ${.13*cr} ${hu}) 52%,oklch(.66 ${.14*cr} ${hu}))"></i>${t}</button>`).join('')}</div>`)
- +card('hijas','<em>Preferencias</em>','',`<div class="row"><span class="tx">Cómo te saludo<small>${h(c.nombre)}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Meta de sueño<small>${horas(+c.sueno)}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Quién pasa por ellas<small>${h(c.recogen.join(', '))}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Página de hijas<small>Apagada no aparece en ningún lado</small></span><button class="sw" data-a="sw" data-c="hijas" ${pr(c.hijas)} aria-label="Página de hijas"></button></div><div class="row"><span class="tx">Registrar mi ciclo<small>Opcional, en la página de Hoy</small></span><button class="sw" data-a="sw" data-c="ciclo" ${pr(c.ciclo)} aria-label="Registrar mi ciclo"></button></div>`)+'</div>'}
+ +card('hijas','<em>Preferencias</em>','',`<div class="row"><span class="tx">Cómo te saludo<small>${h(c.nombre)}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Meta de ventas del mes<small>${c.meta?pesos(c.meta):'Sin definir'}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Hoja de prospectos<small>${c.hoja?'Conectada, solo lectura':'Sin conectar'}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Meta de sueño<small>${horas(+c.sueno)}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Quién pasa por ellas<small>${h(c.recogen.join(', '))}</small></span><button class="chip" data-a="pref">Cambiar</button></div><div class="row"><span class="tx">Página de hijas<small>Apagada no aparece en ningún lado</small></span><button class="sw" data-a="sw" data-c="hijas" ${pr(c.hijas)} aria-label="Página de hijas"></button></div><div class="row"><span class="tx">Registrar mi ciclo<small>Opcional, en la página de Hoy</small></span><button class="sw" data-a="sw" data-c="ciclo" ${pr(c.ciclo)} aria-label="Registrar mi ciclo"></button></div>`)+'</div>'}
 };
 const racha=id=>{let n=0,d=iso();if(!dia(d).hab?.[id])d=plus(d,-1);while(dia(d).hab?.[id]){n++;d=plus(d,-1)}return n?plural(n,'día seguido','días seguidos'):'Empieza hoy'};
 
@@ -181,16 +215,18 @@ cost:['Gasto del viaje',[['t','Concepto'],['n','Cantidad en pesos','number']]],p
 per:['Persona',[['t','Nombre'],['rel','Quién es para ti'],['bd','Cumpleaños','date'],['nota','Algo que quieres recordar']]],
 goal:['Meta',[['t','Meta'],['area','Área','sel',()=>AREAS]]],vis:['Frase',[['t','Tu frase','area']]],bucket:['Lista de vida',[['t','Qué quieres vivir']]],
 reto:['Reto',[['t','Reto'],['n','Cuántos días','number']]],book:['Libro',[['t','Título'],['au','Autor'],['pg','Páginas','number'],['at','Voy en la página','number']]],
-pref:['Tus preferencias',[['nombre','Cómo te saludo'],['sueno','Meta de sueño en horas','number'],['recogen','Quién pasa por tus hijas, separado por comas']]]};
-const OPC=new Set('d h p bag u de no rel bd nota au at min ing'.split(' '));
+pro:['Prospecto',[['emp','Empresa'],['con','Contacto'],['tel','WhatsApp con lada'],['mail','Correo'],['e','Etapa','sel',()=>ETAPAS.map(e=>[e,e])],['n','Valor en pesos','number'],['nx','Próximo contacto','date'],['paso','Qué sigue'],['quien','Quién lo lleva','sel',()=>[['Thalía','Thalía'],['Rosalía','Rosalía']]],['nota','Notas','area']]],
+pref:['Tus preferencias',[['nombre','Cómo te saludo'],['meta','Meta de ventas del mes en pesos','number'],['hoja','Link de tu hoja de prospectos'],['sueno','Meta de sueño en horas','number'],['recogen','Quién pasa por tus hijas, separado por comas']]]};
+const OPC=new Set('d h p bag u de no rel bd nota au at min ing con tel mail nx paso meta hoja'.split(' '));
 let form=null;
 const abre=(k,id,v={})=>{const[t,fs]=F[k];form={k,id,v};
- $('#dlg').innerHTML=`<form method="dialog" id="fd"><h2>${t}</h2>${fs.map(([n,l,ty='text',op])=>{const val=v[n]??'',req=OPC.has(n)||(k==='trip'&&n==='n')||(k==='bud')?'':'required';return `<label>${l}${ty==='sel'?`<select id="f-${n}" name="${n}">${op().map(([a,b])=>`<option value="${h(a)}" ${String(a)===String(val)?'selected':''}>${h(b)}</option>`).join('')}</select>`:ty==='area'?`<textarea id="f-${n}" name="${n}" ${req} maxlength="600">${h(val)}</textarea>`:`<input id="f-${n}" name="${n}" type="${ty}" ${ty==='number'?`inputmode="decimal" step="any" min="${n==='sueno'?4:0}" ${n==='sueno'?'max="10"':k==='reto'?'max="366"':''}`:'maxlength="200"'} value="${h(val)}" ${req} autocomplete="off">`}</label>`}).join('')}<div class="acts"><button class="b">Guardar</button>${id&&!['pref','bud'].includes(k)?'<button type="button" class="b l" data-a="borrar" data-id="'+h(id)+'">Borrar</button>':''}<button type="button" class="b l" data-a="cerrar">Cancelar</button></div></form>`;
+ $('#dlg').innerHTML=`<form method="dialog" id="fd"><h2>${t}</h2>${fs.map(([n,l,ty='text',op])=>{const val=v[n]??'',req=OPC.has(n)||(k==='trip'&&n==='n')||(k==='bud')||(k==='pro'&&n==='n')?'':'required';return `<label>${l}${ty==='sel'?`<select id="f-${n}" name="${n}">${op().map(([a,b])=>`<option value="${h(a)}" ${String(a)===String(val)?'selected':''}>${h(b)}</option>`).join('')}</select>`:ty==='area'?`<textarea id="f-${n}" name="${n}" ${req} maxlength="600">${h(val)}</textarea>`:`<input id="f-${n}" name="${n}" type="${ty}" ${ty==='number'?`inputmode="decimal" step="any" min="${n==='sueno'?4:0}" ${n==='sueno'?'max="10"':k==='reto'?'max="366"':''}`:'maxlength="200"'} value="${h(val)}" ${req} autocomplete="off">`}</label>`}).join('')}<div class="acts"><button class="b">Guardar</button>${id&&!['pref','bud'].includes(k)&&!(k==='pro'&&v.hoja)?'<button type="button" class="b l" data-a="borrar" data-id="'+h(id)+'">Borrar</button>':''}<button type="button" class="b l" data-a="cerrar">Cancelar</button></div></form>`;
  if(!$('#dlg').open)$('#dlg').showModal()};
 $('#dlg').addEventListener('submit',e=>{e.preventDefault();const o=Object.fromEntries(new FormData(e.target)),{k,id,v}=form;for(const x in o)o[x]=o[x].trim();
  const falta=[...e.target.querySelectorAll('[required]')].find(i=>!i.value.trim());if(falta)return falta.focus();
  let ok;if(k==='mov'&&!o.d)o.d=iso();
- if(k==='pref'){const r=o.recogen.split(',').map(x=>x.trim()).filter(Boolean);ok=Store.put('cfg',{k:'cfg',nombre:o.nombre,sueno:+o.sueno,recogen:r.length?r:['Yo']})}
+ if(k==='pref'){const r=o.recogen.split(',').map(x=>x.trim()).filter(Boolean);const hj=(o.hoja.match(/\/d\/([\w-]{20,})/)||[])[1]||o.hoja;if(hj!==cfg().hoja)crm.t=0;ok=Store.put('cfg',{k:'cfg',meta:+o.meta||0,hoja:hj,nombre:o.nombre,sueno:+o.sueno,recogen:r.length?r:['Yo']})}
+ else if(k==='pro'){o.n=+o.n||0;if(o.e==='Cerrado ganado'&&v.e!==o.e)o.cd=iso();const s=v.hoja,d={};for(const x in o)if(!s||String(o[x])!==String(v[x]??'')||x==='cd')d[x]=o[x];ok=s?setPro(v,d):Store.put(id||uid(),{...o,k})}
  else ok=Store.put(id||uid(),{...(id?{}:v),...o,k});
  if(ok){if(k==='mov')ui.mes=(o.d||iso()).slice(0,7);if(k==='goal')ui.area=o.area;$('#dlg').close();pinta()}});
 $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg')&&!$('#fd'))$('#dlg').close()});
@@ -203,7 +239,7 @@ const pinta=()=>{guardaYa();tema();if(ui.v==='hijas'&&!hijasOn())ui.v='hoy';
  const f=document.activeElement,fid=f&&f.id,sel=f&&f.selectionStart,sc=document.querySelector('.recs')?.scrollLeft,sh=$('.shelf')?.scrollLeft;
  $('#side').innerHTML=`<div><div class="logo">Mi <i>2027</i></div><button class="b" data-a="rapido">+ Agregar rápido</button>${menu()}</div>`;
  const tb=(k,t)=>`<button data-a="ir" data-v="${k}" ${ui.v===k?'aria-current="page"':''}>${ic(k)}${t}</button>`;
- $('#tabs').innerHTML=tb('hoy','Hoy')+tb('semana','Semana')+`<button class="qa" data-a="rapido" aria-label="Agregar rápido">${ic('mas')}</button>`+tb('comidas','Comidas')+`<button data-a="menu" ${['hoy','semana','comidas'].includes(ui.v)?'':'aria-current="page"'}>${ic('menu')}Todo</button>`;
+ $('#tabs').innerHTML=tb('hoy','Hoy')+tb('semana','Semana')+`<button class="qa" data-a="rapido" aria-label="Agregar rápido">${ic('mas')}</button>`+tb('clientes','Clientes')+`<button data-a="menu" ${['hoy','semana','clientes'].includes(ui.v)?'':'aria-current="page"'}>${ic('menu')}Todo</button>`;
  $('#v').innerHTML=(Store.note&&(ui.v==='hoy'||!Store.ready)?`<p class="soft" style="margin:0 0 16px">${h(Store.note)}</p>`:'')+(Store.ready||A('cfg').length||A('day').length?V[ui.v]():'<p class="load">Abriendo tu planner…</p>');
  for(const k in drafts){const i=document.getElementById(k);if(i)i.value=drafts[k]}
  if(sc&&$('.recs'))$('.recs').scrollLeft=sc;if(sh&&$('.shelf'))$('.shelf').scrollLeft=sh;
@@ -213,13 +249,14 @@ const ir=v=>{guardaYa();ui.v=V[v]?v:'hoy';ui.rec=null;if($('#dlg').open)$('#dlg'
 // Cambios que llegan de otro dispositivo: no interrumpen lo que estás escribiendo o arrastrando
 let espera=false,arr=null;
 const ocupada=()=>arr||document.activeElement?.matches?.('#v input:not([type=file]),#v textarea');
-const llega=()=>{if(ocupada())espera=true;else pinta()};
+const llega=()=>{setTimeout(leeHoja);if(ocupada())espera=true;else pinta()};
 addEventListener('focusout',()=>setTimeout(()=>{if(espera&&!ocupada()){espera=false;pinta()}},50));
 
 // Textos largos: se guardan solos mientras escribes
 const cola=new Map();let ct;
 const guardaYa=()=>{clearTimeout(ct);for(const[k,[v,x]]of[...cola]){cola.delete(k);const[id,c]=k.split('|');if(x||G(id))if(!Store.put(id,{...x,[c]:v,...(c==='b'?{u:Date.now()}:{})}))cola.set(k,[v,x])}};
-addEventListener('input',e=>{const t=e.target;if(t.dataset.save){cola.set(t.dataset.save,[t.value,t.dataset.x?JSON.parse(t.dataset.x):null]);clearTimeout(ct);ct=setTimeout(guardaYa,700)}else if(t.closest('.add'))drafts[t.id]=t.value});
+addEventListener('input',e=>{const t=e.target;if(t.dataset.save){cola.set(t.dataset.save,[t.value,t.dataset.x?JSON.parse(t.dataset.x):null]);clearTimeout(ct);ct=setTimeout(guardaYa,700)}else if(t.closest('.add'))drafts[t.id]=t.value;else if(t.id==='cli-q'){ui.q=t.value;pinta()}});
+addEventListener('change',e=>{if(e.target.id==='cli-f'){ui.cf=e.target.value;ui.q='';pinta()}});
 addEventListener('pagehide',guardaYa);document.addEventListener('visibilitychange',()=>document.hidden&&guardaYa());
 
 // ---------- acciones ----------
@@ -236,6 +273,13 @@ const ACC={
 ir:b=>ir(b.dataset.v),
 menu(){$('#dlg').innerHTML=`<h2>Mi <em>2027</em></h2><div class="menu">${menu()}</div><div class="acts"><button class="b l" data-a="cerrar">Cerrar</button></div>`;$('#dlg').showModal()},
 rapido(){$('#dlg').innerHTML=`<h2>Agregar <em>rápido</em></h2><div class="menu">${[['task','semana','Pendiente',{d:iso()}],['mov','dinero','Gasto o ingreso',{d:iso()}],['shop','comidas','Para el súper'],['nota','notas','Nota'],['per','gente','Persona'],['bucket','lista','Lista de vida'],['goal','metas','Meta',{area:ui.area}],['trip','viajes','Viaje']].map(([k,i,t,d])=>`<button class="go" data-a="${k==='nota'?'nota':'nuevo'}" data-k="${k}" data-d="${d?h(JSON.stringify(d)):''}">${ic(i)}${t}</button>`).join('')}</div><div class="acts"><button class="b l" data-a="cerrar">Cerrar</button></div>`;$('#dlg').showModal()},
+hoja:()=>leeHoja(true),
+cq(b){ui.cq=b.dataset.n;ui.q='';pinta()},
+edpro(b){const p=pros().find(z=>z.id===b.dataset.id);if(p)abre('pro',p.id,p)},
+escribi(b){const p=pros().find(z=>z.id===b.dataset.id),ant=G(p.id),nx=plus(iso(),5);if(!setPro(p,{u:iso(),nx,...(p.e==='Prospecto nuevo'?{e:'Contactado'}:{})}))return;if($('#dlg').open)$('#dlg').close();pinta();toast('Te lo recuerdo el '+corta(nx),()=>{ant?Store.put(p.id,{...Object.fromEntries(Object.keys(G(p.id)).map(k=>[k,undefined])),...ant}):Store.del(p.id);pinta()})},
+msj(b){const p=pros().find(z=>z.id===b.dataset.id);texto(h(p.emp),Clientes.mensaje(p,iso()),p)},
+msjros(){const l=pros().filter(p=>p.quien==='Rosalía'&&toca(p)).sort(rank);texto('Lista para <em>Rosalía</em>','Ros, estos son los que toca retomar, en orden de prioridad:\n\n'+l.map((p,i)=>`${i+1}. ${p.emp}${p.con?' ('+p.con+')':''}${p.paso?': '+p.paso:''}`).join('\n')+'\n\n¿Me vas diciendo cómo te va con cada uno?')},
+async copiar(){const t=$('#msj-t');try{await navigator.clipboard.writeText(t.value);toast('Copiado')}catch{t.select();toast('Selecciona el texto y cópialo')}},
 cerrar:()=>$('#dlg').close(),
 nuevo:b=>abre(b.dataset.k,null,b.dataset.d?JSON.parse(b.dataset.d):{}),
 editar(b){const o=G(b.dataset.id);if(o)abre(o.k,b.dataset.id,o)},
@@ -272,6 +316,7 @@ tema(b){Store.put('cfg',{k:'cfg',tema:+b.dataset.n});pinta()},
 sw(b){const c=b.dataset.c;Store.put('cfg',{k:'cfg',[c]:!cfg()[c]});pinta()},
 pref(){const c=cfg();abre('pref','cfg',{...c,recogen:c.recogen.join(', ')})}
 };
+const texto=(t,m,p)=>{const tel=String(p?.tel||'').replace(/\D/g,'');$('#dlg').innerHTML=`<h2>${t}</h2>${p?.nota?`<p class="soft" style="margin:0 0 14px">${h(p.nota)}</p>`:''}<label for="msj-t">Ajústalo a tu voz antes de copiar</label><textarea id="msj-t" style="min-height:230px">${h(m)}</textarea>${p?.mail?`<p class="s" style="margin-top:10px;overflow-wrap:anywhere">Correo: ${h(p.mail)}</p>`:''}<div class="acts"><button class="b" data-a="copiar">Copiar</button>${tel.length>=10?`<a class="b l" target="_blank" rel="noopener" style="text-decoration:none" href="https://wa.me/${tel.length===10?'52'+tel:tel}">Abrir WhatsApp</a>`:''}${p?`<button class="b l" data-a="escribi" data-id="${p.id}">Ya le escribí</button>`:''}<button class="b l" data-a="cerrar">Cerrar</button></div>`;$('#dlg').showModal()};
 let sinClick=0;
 addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||Date.now()<sinClick)return;const d=$('#dlg');if(d.open&&!d.contains(b))return;ACC[b.dataset.a]?.(b)});
 
