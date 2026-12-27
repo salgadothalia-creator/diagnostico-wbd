@@ -229,3 +229,13 @@ details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;alig
 #side [data-a=ocultar]{width:100%;margin-top:8px}
 #cubre{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#f3efec;animation:none}#cubre[open]{display:grid;place-items:end center}
 #cubre button{min-height:44px;margin:24px;padding:0 20px;border:0;background:none;color:#6b625e;font:inherit;cursor:pointer}
+
+/* widget flotante */
+#side .b.l{margin-top:8px}
+.wg{display:block}.wg #side,.wg #tabs{display:none}.wg main{padding:12px;max-width:none}
+.wg .c{padding:14px;border-radius:20px;margin-bottom:10px}.wg .c h2{font-size:19px;margin-bottom:4px}
+.wgh{display:flex;align-items:center;gap:6px;padding:2px 2px 12px 6px;app-region:drag;-webkit-app-region:drag;cursor:grab}.wgh button{app-region:no-drag;-webkit-app-region:no-drag;padding:0 11px;font-size:14px;flex:none}
+.wgh div{flex:1;min-width:0}.wgh b{font:500 18px/1.15 var(--serif);display:block}.wgh b::first-letter{text-transform:uppercase}.wg small{display:block;font-size:13px;color:var(--soft);line-height:1.35}
+.wg .lun{margin:0;gap:14px;align-items:flex-start}.wga{display:flex;align-items:center;gap:8px}.wga span{flex:1}
+.wg .add{margin-top:8px}
+.tapa :is(#side,#v,#tabs,#dlg,#toast){visibility:hidden!important}

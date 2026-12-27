@@ -141,6 +141,17 @@ hoy(){const d=iso(),x=dia(d),c=cfg(),hr=new Date().getHours(),sal=hr<12?'Buenos 
  +(act.length?card('hijas','Hoy con <em>tus hijas</em>','',act.map(a=>`<button class="ev k${kn(a.kid)%4}" data-a="editar" data-id="${a.id}">${h(a.t)}<small>${h([a.h,ninas()[kn(a.kid)].t].filter(Boolean).join(' · '))}</small></button>`).join('')):'')
  +(cum.length?card('gente','Cumpleaños <em>cerca</em>','',cum.map(({p,c})=>row(p,p.t,`${corta(c.f)}, ${enDias(c.n)}`)).join('')):'')+'</div>'},
 
+widget(){const d=iso(),x=dia(d),c=cfg(),ts=tareas(d),pen=ts.filter(t=>!t.done),T=pros(),cli=T.filter(p=>toca(p)&&(p.quien||'Thalía')==='Thalía').sort(rank).slice(0,2),n0=nat(),f=Cielo.fase(Date.now()),v=Cielo.vaciasDia(d).filter(v=>v.b>Date.now()),N=n0&&Numeros.dia(n0,d);
+ const gan=T.filter(p=>p.e==='Cerrado ganado'&&(p.cd||'').startsWith(d.slice(0,7))).reduce((a,p)=>a+(+p.n||0),0),meta=+c.meta||0;
+ return `<header class="wgh"><div><b>${fmt(d,{weekday:'long',day:'numeric',month:'long'})}</b><small>${pen.length?plural(pen.length,'pendiente','pendientes'):'Todo listo por hoy'}</small></div>${desk?.window?'<button class="chip" data-a="ocultar">Ocultar</button>':''}<button class="chip" data-a="completo">Abrir todo</button></header>`
+ +(desk?.window&&!flota?'<button class="b" data-a="widget" style="width:100%;margin-bottom:10px">Dejarlo flotando</button>':'')
+ +`<section class="c">${pen.slice(0,5).map(t=>row(t,t.t,h(t.h||''),false)).join('')||vacio('Nada pendiente. Disfrútalo.')}${pen.length>5?`<p class="s">Y ${pen.length-5} más</p>`:''}${addf('task','¿Qué sigue?',d)}</section>`
+ +(cli.length?`<section class="c"><h2>A quién <em>le escribes</em></h2>${cli.map(p=>`<div class="row"><button class="tx" data-a="msj" data-id="${p.id}">${h(p.emp)}<small>${h([p.con,cuando(p)].filter(Boolean).join(' · '))}</small></button><button class="chip" data-a="escribi" data-id="${p.id}">Listo</button></div>`).join('')}</section>`:'')
+ +(meta?`<section class="c"><p>${pesos(gan)} <span class="s">de ${pesos(meta)} este mes</span></p>${bar(gan/meta)}</section>`:'')
+ +`<section class="c"><div class="lun">${luna(f.a,48)}<p>${f.t} en ${f.s}<small>${v.length?'Luna vacía: '+v.map(rango).join(' y '):'Sin Luna vacía por ahora'}</small>${N?`<small>Día personal ${N}. ${NUM[N][7]}</small>`:''}</p></div></section>`
+ +`<section class="c wga"><span>Agua<small>${x.agua||0} de ${c.vasos||8} vasos</small></span><button class="plus" data-a="vaso" data-n="-1" aria-label="Quitar un vaso">−</button><button class="plus" data-a="vaso" data-n="1" aria-label="Servir un vaso">+</button></section>`
+ +(flota?`<button class="chip" data-a="encima" ${pr(encima())}>Siempre encima</button>`:'')},
+
 clientes(){const T=pros(),mio=T.filter(p=>ui.cq==='Todos'||(p.quien||'Thalía')===ui.cq),c=cfg(),mes=iso().slice(0,7);
  const tq=mio.filter(toca).sort(rank),q=ui.q.trim().toLowerCase(),L=(q?T.filter(p=>[p.emp,p.con,p.nota,p.mail].join(' ').toLowerCase().includes(q)):ui.cf==='toca'?tq:mio.filter(p=>ui.cf==='todos'||p.e===ui.cf).sort(rank));
  const gan=T.filter(p=>p.e==='Cerrado ganado'&&(p.cd||'').startsWith(mes)).reduce((s,p)=>s+(+p.n||0),0),prop=T.filter(p=>['Propuesta enviada','Negociación'].includes(p.e)),meta=+c.meta||0,ros=T.filter(p=>p.quien==='Rosalía'&&toca(p)).length;
@@ -257,16 +268,22 @@ ajustes(){const c=cfg();return top_('Hazlo <em>tuyo</em>',Store.note||'Se guarda
 };
 // ---------- escritorio: app instalada, y cortina en el navegador ----------
 let desk=null,inst='',per={},atajo=false;const TECLA='Alt+Shift+H';
-const escritorio=()=>desk?.window?`<p>Ya es una app en tu computadora. Ocultar la quita de la pantalla.</p>${atajo?`<p class="soft">Atajo: Alt (Option en Mac) + Shift + H la esconde y la regresa, estés en el programa que estés.</p>`:'<p class="soft">Activa el atajo para esconderla y regresarla desde cualquier programa.</p>'}<div class="chips"><button class="b" data-a="ocultar">Ocultar ahora</button>${atajo?'':'<button class="b l" data-a="atajo">Activar atajo</button>'}</div>`
- :(inst==='available'?'<p>Instálalo como app, con su propia ventana e ícono.</p><button class="b" data-a="instala">Instalar en mi escritorio</button>':inst==='installed'?'<p>Ya está instalado en esta computadora.</p><button class="b" data-a="instala">Abrir la app</button>':'<p>Para tenerlo como app, abre este planner desde Claude para escritorio y elige instalarlo como app.</p>')+'<p class="soft">Aquí, Ocultar pone una pantalla neutra encima. Alt (Option en Mac) + Shift + H hace lo mismo.</p><button class="b l" data-a="ocultar">Ocultar ahora</button>';
-let tapado=false;const cortina=on=>{const c=$('#cubre');tapado=on;try{sessionStorage.cubre=on?'1':''}catch{}if(on&&!c.open)c.showModal();if(!on&&c.open)c.close()};
+const escritorio=()=>desk?.window?`<p>Ya es una app en tu computadora. Hazla widget y queda como ventanita flotante con tu día. Ocultar la quita de la pantalla.</p>${atajo?`<p class="soft">Atajo: Alt (Option en Mac) + Shift + H la esconde y la regresa, estés en el programa que estés.</p>`:'<p class="soft">Activa el atajo para esconderla y regresarla desde cualquier programa.</p>'}<div class="chips"><button class="b" data-a="widget">Hacerlo widget</button><button class="b l" data-a="ocultar">Ocultar ahora</button>${atajo?'':'<button class="b l" data-a="atajo">Activar atajo</button>'}</div>`
+ :(inst==='available'?'<p>Instálalo como app, con su propia ventana e ícono. Ya instalado lo puedes hacer widget flotante.</p><button class="b" data-a="instala">Instalar en mi escritorio</button>':inst==='installed'?'<p>Ya está instalado en esta computadora.</p><button class="b" data-a="instala">Abrir la app</button>':'<p>Para tenerlo como app, abre este planner desde Claude para escritorio y elige instalarlo como app.</p>')+'<p class="soft">Aquí, Ocultar pone una pantalla neutra encima. Alt (Option en Mac) + Shift + H hace lo mismo.</p><button class="b l" data-a="ocultar">Ocultar ahora</button>';
+// widget: la misma app en una ventana chica sin marco. Cambiar de opciones recarga la página, por eso el modo se recuerda en este equipo
+let flota=false;const mem=(k,v)=>{try{if(v===undefined)return localStorage.getItem('mi2027-'+k);v===null?localStorage.removeItem('mi2027-'+k):localStorage.setItem('mi2027-'+k,v)}catch{return null}};
+const encima=()=>mem('encima')!=='no',acomoda=()=>desk.window.place({anchor:'top_right',margin:20,width:340,height:600}).catch(()=>{});
+const ventana=async()=>{const o=await desk.window.setOptions(mem('widget')?{frame:false,dragHeight:0,alwaysOnTop:encima(),width:340,height:600,minWidth:300,minHeight:300}:{width:1200,height:820});if(o.applied==='next_open')toast('Cierra la app y vuelve a abrirla para ver el cambio');return o};
+const modo=async()=>{let a={};try{a=(await desk.window.getOptions()).applied||{}}catch{}flota=a.frame===false;
+ if(flota||mem('widget')){mem('widget','1');ui.v='widget';if(flota&&mem('nuevo')){mem('nuevo',null);acomoda()}pinta()}};
+let tapado=false;const cortina=on=>{const c=$('#cubre');tapado=on;document.documentElement.classList.toggle('tapa',on);try{sessionStorage.cubre=on?'1':''}catch{}if(on&&!c.open)c.showModal();if(!on&&c.open)c.close()};
 const esconde=()=>desk?.window?(document.visibilityState==='hidden'?desk.window.show():desk.window.hide()).catch(()=>cortina(true)):cortina(!$('#cubre').open);
 const icono=()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#fbd3dc';x.beginPath();x.roundRect(8,8,240,240,56);x.fill();x.fillStyle='#a93358';x.beginPath();x.arc(128,128,74,0,7);x.fill();x.fillStyle='#fbd3dc';x.beginPath();x.arc(158,108,62,0,7);x.fill();return c.toDataURL('image/png')};
 const conecta=async()=>{try{per=await desk.permissions.state()}catch{return}
  if(per.shortcuts==='granted'&&!atajo)atajo=await desk.globalShortcut.register(TECLA,esconde).catch(()=>false);
  if(per['menu-bar']==='granted')desk.tray.set({icon:icono(),iconIsTemplate:false,toolTip:'Mostrar u ocultar',click:esconde}).catch(()=>{})};
 (async()=>{try{desk=await globalThis.claude?.use?.('desktop')||null}catch{}if(!desk)return;
- if(desk.window){desk.app.dock.setIcon(icono()).catch(()=>{});await conecta()}else inst=await desk.install?.state().catch(()=>'')||'';
+ if(desk.window){desk.app.dock.setIcon(icono()).catch(()=>{});await conecta();await modo();setInterval(()=>ui.v==='widget'&&llega(),9e5)}else inst=await desk.install?.state().catch(()=>'')||'';
  if(ui.v==='ajustes'&&!$('#dlg').open)pinta()})();
 try{if(sessionStorage.cubre)cortina(true)}catch{}
 $('#cubre').addEventListener('cancel',e=>e.preventDefault());$('#cubre').addEventListener('close',()=>{if(tapado)$('#cubre').showModal()});
@@ -311,9 +328,9 @@ $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg')&&!$('#fd'))$('#dl
 const tema=()=>{const[,hu,c]=TEMAS[cfg().tema]||TEMAS[0],r=document.documentElement.style;r.setProperty('--h',hu);r.setProperty('--c',c)};
 const items=()=>MENU.map(([g,l])=>[g,l.filter(([k])=>k!=='hijas'||hijasOn())]);
 const menu=()=>items().map(([g,l])=>(g?`<p class="grp">${g}</p>`:'')+l.map(([k,t])=>`<button class="go" data-a="ir" data-v="${k}" ${ui.v===k?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('')).join('');
-const pinta=()=>{guardaYa();tema();if(ui.v==='hijas'&&!hijasOn())ui.v='hoy';
+const pinta=()=>{guardaYa();document.body.classList.toggle('wg',ui.v==='widget');tema();if(ui.v==='hijas'&&!hijasOn())ui.v='hoy';
  const f=document.activeElement,fid=f&&f.id,sel=f&&f.selectionStart,sc=document.querySelector('.recs')?.scrollLeft,sh=$('.shelf')?.scrollLeft;
- $('#side').innerHTML=`<div><div class="logo">Mi <i>2027</i></div><button class="b" data-a="rapido">+ Agregar rápido</button><button class="b l" data-a="ocultar">Ocultar</button>${menu()}</div>`;
+ $('#side').innerHTML=`<div><div class="logo">Mi <i>2027</i></div><button class="b" data-a="rapido">+ Agregar rápido</button>${desk?.window?'<button class="b l" data-a="widget">Hacerlo widget</button>':''}<button class="b l" data-a="ocultar">Ocultar</button>${menu()}</div>`;
  const tb=(k,t)=>`<button data-a="ir" data-v="${k}" ${ui.v===k?'aria-current="page"':''}>${ic(k)}${t}</button>`;
  $('#tabs').innerHTML=tb('hoy','Hoy')+tb('semana','Semana')+`<button class="qa" data-a="rapido" aria-label="Agregar rápido">${ic('mas')}</button>`+tb('clientes','Clientes')+`<button data-a="menu" ${['hoy','semana','clientes'].includes(ui.v)?'':'aria-current="page"'}>${ic('menu')}Todo</button>`;
  $('#v').innerHTML=(Store.note&&(ui.v==='hoy'||!Store.ready)?`<p class="soft" style="margin:0 0 16px">${h(Store.note)}</p>`:'')+(Store.ready||A('cfg').length||A('day').length?V[ui.v]():'<p class="load">Abriendo tu planner…</p>');
@@ -352,6 +369,11 @@ ir:b=>ir(b.dataset.v),
 menu(){$('#dlg').innerHTML=`<h2>Mi <em>2027</em></h2><div class="menu">${menu()}</div><div class="acts"><button class="b l" data-a="cerrar">Cerrar</button></div>`;$('#dlg').showModal()},
 rapido(){$('#dlg').innerHTML=`<h2>Agregar <em>rápido</em></h2><div class="menu">${[['task','semana','Pendiente',{d:iso()}],['mov','dinero','Gasto o ingreso',{d:iso()}],['shop','comidas','Para el súper'],['nota','notas','Nota'],['per','gente','Persona'],['bucket','lista','Lista de vida'],['goal','metas','Meta',{area:ui.area}],['trip','viajes','Viaje']].map(([k,i,t,d])=>`<button class="go" data-a="${k==='nota'?'nota':'nuevo'}" data-k="${k}" data-d="${d?h(JSON.stringify(d)):''}">${ic(i)}${t}</button>`).join('')}</div><div class="acts"><button class="b l" data-a="cerrar">Cerrar</button></div>`;$('#dlg').showModal()},
 hoja:()=>leeHoja(true),
+async widget(){if(!desk?.window)return ir('widget');
+ try{let p=await desk.permissions.request(['overlay','shortcuts','menu-bar']);if(p.overlay==='denied'){await desk.permissions.manage();p=await desk.permissions.state()}if(p.overlay!=='granted')return toast('Falta el permiso de ventana flotante');
+  mem('widget','1');mem('nuevo','1');const o=await ventana();if(!o.reloading){await conecta();await modo()}}catch{mem('widget',null);mem('nuevo',null);toast('No se pudo hacer flotante. Cierra la app, ábrela e intenta otra vez')}},
+async completo(){if(!desk?.window)return ir('hoy');mem('widget',null);ir('hoy');try{const o=await ventana();if(!o.reloading)await modo()}catch{toast('Cierra la app y ábrela para verla completa')}},
+async encima(){mem('encima',encima()?'no':null);mem('nuevo','1');try{await ventana()}catch{toast('No se pudo cambiar')}pinta()},
 ocultar(){esconde()},destapa(){cortina(false)},
 async instala(){try{const o=await desk.install[inst==='installed'&&desk.install.open?'open':'request']();if(o==='installed'){inst=o;toast('Listo. Búscalo entre tus aplicaciones')}else if(o==='failed'||o==='unavailable')toast('No se pudo. Intenta desde el menú del planner en Claude')}catch{toast('No se pudo. Intenta desde el menú del planner en Claude')}pinta()},
 async atajo(){try{const p=await desk.permissions.request(['shortcuts','menu-bar']);if(p.shortcuts==='denied')await desk.permissions.manage()}catch{}await conecta();pinta();toast(atajo?'Atajo activado':'No quedó el atajo. Usa el botón Ocultar')},
